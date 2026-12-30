@@ -1,0 +1,18 @@
+{
+  "name": "خط التشغيل — تفصيص تشغيل القطع",
+  "short_name": "خط التشغيل",
+  "description": "صوّر القطعة أو اكتب أبعادها، يطلع لك خطة تشغيل كاملة: فريزة CNC، واير كت، مخرطة، ليزر، دريل — بالترتيب والمعلمات والوقت والتكلفة.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "dir": "rtl",
+  "lang": "ar",
+  "background_color": "#0b0f14",
+  "theme_color": "#0b0f14",
+  "icons": [
+    {"src": "icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any"},
+    {"src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any"},
+    {"src": "icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable"}
+  ]
+}

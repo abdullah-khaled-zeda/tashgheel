@@ -1,0 +1,123 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>خط التشغيل — من صورة لخطة تشغيل</title>
+<meta name="theme-color" content="#0b0f14">
+<meta name="description" content="فصّص أي قطعة لخطة تشغيل: فريزة CNC، واير كت، مخرطة، ليزر، دريل — بالترتيب والمعلمات والوقت والتكلفة.">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="خط التشغيل">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<div class="wrap">
+  <header class="top">
+    <div class="brand">
+      <div class="mark">
+        <svg viewBox="0 0 24 24" fill="none" stroke="#20160a" stroke-width="2.1" stroke-linecap="round">
+          <path d="M4 17h5l4-10h3l4 10h-3l-1.5-4"/>
+          <circle cx="6" cy="17" r="1.4" fill="#20160a"/>
+        </svg>
+      </div>
+      <div>
+        <h1>خط التشغيل</h1>
+        <p>صوّر القطعة أو اكتب أبعادها — يطلع لك خطة التشغيل كاملة</p>
+      </div>
+    </div>
+  </header>
+
+  <main>
+    <!-- ===== شاشة جديدة ===== -->
+    <section id="screen-new" class="screen">
+      <div class="card">
+        <div class="card-h"><span class="step">١</span><h2>صورة القطعة <small>— اختياري</small></h2></div>
+        <p class="hint">صوّر القطعة على الطربيزة بإضاءة كويسة، أو ارفع رسمة/سكرين شوت من SolidWorks أو AutoCAD.</p>
+        <div class="photo-row">
+          <label class="photo-btn">📷 صوّر أو ارفع صورة<input type="file" accept="image/*" capture="environment" id="photo"></label>
+          <button class="btn ghost" id="btn-read-photo" disabled>اقرأها بالـ AI</button>
+        </div>
+        <div id="photo-preview"></div>
+        <div id="photo-status" class="status">لو مش حاطط مفتاح Gemini، املأ البيانات تحت بإيدك — البرنامج بيشتغل عادي.</div>
+      </div>
+
+      <div class="card">
+        <div class="card-h"><span class="step">٢</span><h2>أسئلة سريعة</h2></div>
+        <div id="questions"></div>
+      </div>
+
+      <div class="card">
+        <div class="card-h"><span class="step">٣</span><h2>أبعاد وتفاصيل <small>— بيدقّق الوقت والتكلفة</small></h2></div>
+        <div class="dims">
+          <div class="field"><label id="lbl-a">الطول (مم)</label><input id="dim-a" type="number" inputmode="decimal" placeholder="150"></div>
+          <div class="field"><label id="lbl-b">العرض (مم)</label><input id="dim-b" type="number" inputmode="decimal" placeholder="150"></div>
+          <div class="field"><label id="lbl-t">السماكة (مم)</label><input id="dim-t" type="number" inputmode="decimal" placeholder="30"></div>
+        </div>
+        <div class="q"><label>الكمية</label><div class="chips" id="qty-chips"></div></div>
+        <div class="field"><label>وصف بسيط (اختياري)</label>
+          <textarea id="desc" placeholder="مثال: قالب قص لصاج ٢ مم، فيه ٤ فتحات مسامير، والزاوية الداخلية حادة"></textarea>
+        </div>
+        <button class="btn primary big" id="btn-plan">فصّص التشغيل</button>
+        <p class="small-note">البرنامج مش بيخمّن: لو ناقص بيانات هيقولك محتاج إيه. وكل الأرقام (سرعات، أوقات، فلوس) تقديرية ومعلّمة كده — راجعها على ماكينتك قبل الشغل.</p>
+      </div>
+    </section>
+
+    <!-- ===== شاشة الخطة ===== -->
+    <section id="screen-plan" class="screen hidden"></section>
+
+    <!-- ===== المحفوظة ===== -->
+    <section id="screen-saved" class="screen hidden">
+      <div class="card">
+        <div class="card-h"><span class="step">★</span><h2>الخطط المحفوظة</h2></div>
+        <p class="hint">محفوظة على جهازك — بتفتح أوفلاين من غير نت.</p>
+        <div id="saved-list"></div>
+      </div>
+    </section>
+
+    <!-- ===== الإعدادات ===== -->
+    <section id="screen-settings" class="screen hidden">
+      <div class="card">
+        <div class="card-h"><span class="step">⚙</span><h2>قراءة الصور بالـ AI <small>— اختياري</small></h2></div>
+        <p class="hint">لو عايز البرنامج يقرا الصورة ويستخرج منها الشكل والثقوب والسماكة، حط مفتاح Gemini المجاني من Google AI Studio. المفتاح بيتخزن على جهازك بس، ومش بيتبعت لأي حتة غير جوجل.</p>
+        <div class="field"><label>مفتاح Gemini</label><input id="key-input" type="password" placeholder="AIza..." autocomplete="off"></div>
+        <div class="field" style="margin-top:10px"><label>الموديل</label><input id="model-input" type="text" placeholder="gemini-3.8-flash"></div>
+        <div class="row" style="margin-top:12px">
+          <button class="btn" id="btn-save-key">حفظ المفتاح</button>
+          <button class="btn ghost" id="btn-clear-key">مسح المفتاح</button>
+        </div>
+        <div id="key-status" class="status"></div>
+      </div>
+      <div class="card">
+        <div class="card-h"><span class="step">i</span><h2>عن البرنامج</h2></div>
+        <p class="small-note" style="margin-top:0">
+          محرك القواعد بيشتغل أوفلاين ١٠٠٪ ومن غير أي إنترنت: المادة × السماكة × الدقة × الشكل → الآلة والترتيب والمعلمات.
+          مفيش أي مفتاح أو سيرفر في الكود. النسخة <b id="ver">1.0</b>.
+        </p>
+        <div class="row"><button class="btn ghost" id="btn-reset">مسح كل البيانات المحفوظة</button></div>
+      </div>
+    </section>
+  </main>
+</div>
+
+<nav class="tabs">
+  <button data-tab="new" class="on">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
+    خطة جديدة
+  </button>
+  <button data-tab="saved">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 4h12v16l-6-4-6 4z"/></svg>
+    المحفوظة
+  </button>
+  <button data-tab="settings">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="3.2"/><path d="M12 3v2.5M12 18.5V21M3 12h2.5M18.5 12H21M5.6 5.6l1.8 1.8M16.6 16.6l1.8 1.8M18.4 5.6l-1.8 1.8M7.4 16.6l-1.8 1.8"/></svg>
+    الإعدادات
+  </button>
+</nav>
+
+<script src="engine.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
