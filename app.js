@@ -20,6 +20,42 @@
 
   const state = { shape: '', material: '', sharpCorners: '', holes: '', tolerance: '', finish: '', qty: 1, dims: { a: '', b: '', t: '' }, desc: '', photo: null };
 
+  /* ============ حفظ تلقائي للفورم ============ */
+  const DRAFT = 'tg.draft';
+  function saveDraft() {
+    try {
+      localStorage.setItem(DRAFT, JSON.stringify({
+        shape: state.shape, material: state.material, sharpCorners: state.sharpCorners,
+        holes: state.holes, tolerance: state.tolerance, finish: state.finish, qty: state.qty,
+        dims: { a: $('#dim-a').value, b: $('#dim-b').value, t: $('#dim-t').value },
+        desc: $('#desc').value
+      }));
+    } catch (e) { }
+  }
+  function clearDraft() { try { localStorage.removeItem(DRAFT); } catch (e) { } }
+  function loadDraft() {
+    let d = null;
+    try { d = JSON.parse(localStorage.getItem(DRAFT) || 'null'); } catch (e) { d = null; }
+    if (!d) return false;
+    ['shape', 'material', 'sharpCorners', 'holes', 'tolerance', 'finish'].forEach(function (k) { if (d[k]) state[k] = d[k]; });
+    if (d.qty) state.qty = d.qty;
+    if (d.dims) {
+      $('#dim-a').value = d.dims.a || '';
+      $('#dim-b').value = d.dims.b || '';
+      $('#dim-t').value = d.dims.t || '';
+    }
+    if (d.desc) $('#desc').value = d.desc;
+    updateDimLabels(); syncChips();
+    return true;
+  }
+  function resetForm() {
+    ['shape', 'material', 'sharpCorners', 'holes', 'tolerance', 'finish'].forEach(function (k) { state[k] = ''; });
+    state.qty = 1; state.dims = { a: '', b: '', t: '' }; state.desc = ''; state.photo = null;
+    $('#dim-a').value = ''; $('#dim-b').value = ''; $('#dim-t').value = ''; $('#desc').value = '';
+    const old = $('#needs-card'); if (old) old.remove();
+    clearDraft(); updateDimLabels(); syncChips();
+  }
+
   /* ============ الأسئلة ============ */
   function renderQuestions() {
     const host = $('#questions');
@@ -45,6 +81,7 @@
     if (box.id === 'qty-chips') { state.qty = parseInt(chip.dataset.val, 10) || 1; }
     else { const f = box.dataset.field; state[f] = chip.dataset.val; if (f === 'shape') updateDimLabels(); }
     syncChips();
+    saveDraft();
   });
 
   function updateDimLabels() {
@@ -167,7 +204,7 @@
       qty: state.qty, dims: state.dims, desc: state.desc
     });
     const old = $('#needs-card'); if (old) old.remove();
-    if (!res.ok) { renderNeeds(res); return; }
+    if (!res.ok) { if (res.reject) renderReject(res); else renderNeeds(res); return; }
     currentPlan = res.plan;
     renderPlan(res.plan);
     showScreen('plan');
@@ -183,6 +220,20 @@
       '<ul class="plist">' + res.needs.map(n => '<li>' + esc(n.label) + '</li>').join('') + '</ul>' +
       (res.canSay && res.canSay.length ? '<div class="why" style="margin-top:10px">' + res.canSay.map(esc).join('<br>') + '</div>' : '') +
       '<p class="small-note">مش هخمّن وأديك خطة غلط — كمّل الناقص وأنا أطلع الخطة كاملة.</p>';
+    const host = $('#screen-new');
+    host.insertBefore(div, host.firstChild);
+    div.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }
+
+  function renderReject(res) {
+    const old = $('#needs-card'); if (old) old.remove();
+    const div = document.createElement('div');
+    div.id = 'needs-card';
+    div.className = 'card';
+    div.style.borderColor = 'rgba(229,72,77,.55)';
+    div.innerHTML = '<div class="card-h"><span class="step" style="background:#e5484d">!</span><h2>الأبعاد مش منطقية</h2></div>' +
+      '<ul class="plist">' + (res.canSay || []).map(n => '<li>' + esc(n) + '</li>').join('') + '</ul>' +
+      '<p class="small-note">عدّل المقاس وأنا أطلع الخطة كاملة.</p>';
     const host = $('#screen-new');
     host.insertBefore(div, host.firstChild);
     div.scrollIntoView({ behavior: 'smooth', block: 'start' });
@@ -269,7 +320,7 @@
     $('#btn-save').addEventListener('click', () => savePlan(p));
     $('#btn-share').addEventListener('click', () => sharePlan(p));
     $('#btn-print').addEventListener('click', () => window.print());
-    $('#btn-again').addEventListener('click', () => { showScreen('new'); window.scrollTo({ top: 0 }); });
+    $('#btn-again').addEventListener('click', () => { resetForm(); showScreen('new'); window.scrollTo({ top: 0 }); });
   }
 
   /* ============ الحفظ والمشاركة ============ */
@@ -294,12 +345,49 @@
     clearTimeout(t._h); t._h = setTimeout(() => t.remove(), 2600);
   }
 
+  function fmtDate(iso) {
+    const d = new Date(iso);
+    if (isNaN(d.getTime())) return '';
+    const p = n => String(n).padStart(2, '0');
+    const ar = t => String(t).replace(/[0-9]/g, x => '٠١٢٣٤٥٦٧٨٩'[+x]);
+    return '<span dir="ltr">' + ar(p(d.getDate())) + '/' + ar(p(d.getMonth() + 1)) + '/' + ar(d.getFullYear()) + '</span>';
+  }
+
+  let undoState = null, undoEl = null;
+  function hideUndo() { if (undoEl) { undoEl.remove(); undoEl = null; } undoState = null; }
+  function showUndo(item, idx) {
+    hideUndo();
+    undoState = { item: item, idx: idx };
+    const el = document.createElement('div');
+    el.id = 'undo-bar';
+    el.style.cssText = 'position:fixed;bottom:132px;left:50%;transform:translateX(-50%);background:#1d2733;color:#e8eef5;' +
+      'border:1px solid #2c3a4a;font-size:13px;font-weight:700;padding:10px 12px;border-radius:12px;z-index:60;' +
+      'display:flex;align-items:center;gap:12px;box-shadow:0 8px 24px rgba(0,0,0,.45)';
+    el.innerHTML = '<span>اتمسحت الخطة</span>';
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.textContent = 'تراجع';
+    b.style.cssText = 'background:#f0a83c;color:#1a1206;border:0;font-weight:800;font-size:13px;padding:7px 12px;' +
+      'border-radius:9px;font-family:inherit';
+    b.addEventListener('click', function () {
+      if (!undoState) return;
+      const list = getPlans();
+      list.splice(Math.min(undoState.idx, list.length), 0, undoState.item);
+      localStorage.setItem(LS.plans, JSON.stringify(list));
+      hideUndo(); renderSaved(); toast('رجعت الخطة');
+    });
+    el.appendChild(b);
+    document.body.appendChild(el);
+    undoEl = el;
+    setTimeout(function () { if (undoEl === el) hideUndo(); }, 8000);
+  }
+
   function renderSaved() {
     const list = getPlans();
     const host = $('#saved-list');
     if (!list.length) { host.innerHTML = '<div class="empty">مفيش خطط محفوظة لسه.<br>فصّص قطعة واحفظها وهتلاقيها هنا — أوفلاين كمان.</div>'; return; }
     host.innerHTML = list.map(x =>
-      '<div class="saved-item"><div class="t"><b>' + esc(x.title) + '</b><span>' + new Date(x.date).toLocaleDateString('ar-EG') +
+      '<div class="saved-item"><div class="t"><b>' + esc(x.title) + '</b><span>' + fmtDate(x.date) +
       ' · ' + esc(ROUTE_LABEL[x.plan.meta.route] || '') + ' · ' + esc(x.plan.totals.hours) + '</span></div>' +
       '<button class="btn sm" data-open="' + x.id + '">فتح</button>' +
       '<button class="btn sm ghost" data-del="' + x.id + '">حذف</button></div>').join('');
@@ -308,8 +396,30 @@
       if (it) { currentPlan = it.plan; renderPlan(it.plan); showScreen('plan'); window.scrollTo({ top: 0 }); }
     }));
     $$('[data-del]', host).forEach(b => b.addEventListener('click', () => {
-      localStorage.setItem(LS.plans, JSON.stringify(getPlans().filter(x => x.id !== b.dataset.del)));
-      renderSaved();
+      const row = b.closest('.saved-item');
+      if (!row || row.querySelector('.del-confirm')) return;
+      b.style.display = 'none';
+      const box = document.createElement('span');
+      box.className = 'del-confirm';
+      box.style.cssText = 'display:flex;gap:6px';
+      const yes = document.createElement('button');
+      yes.type = 'button'; yes.className = 'btn sm'; yes.textContent = 'احذف';
+      yes.style.cssText = 'background:#e5484d;color:#fff;border-color:#e5484d';
+      const no = document.createElement('button');
+      no.type = 'button'; no.className = 'btn sm ghost'; no.textContent = 'إلغاء';
+      box.appendChild(yes); box.appendChild(no);
+      row.appendChild(box);
+      no.addEventListener('click', function () { box.remove(); b.style.display = ''; });
+      yes.addEventListener('click', function () {
+        const list = getPlans();
+        const idx = list.findIndex(x => x.id === b.dataset.del);
+        if (idx < 0) { renderSaved(); return; }
+        const removed = list[idx];
+        list.splice(idx, 1);
+        localStorage.setItem(LS.plans, JSON.stringify(list));
+        renderSaved();
+        showUndo(removed, idx);
+      });
     }));
   }
 
@@ -343,16 +453,39 @@
     localStorage.removeItem(LS.key); localStorage.removeItem(LS.model); loadSettings();
     $('#key-status').textContent = 'المفتاح اتمسح.'; $('#key-status').className = 'status';
   });
-  $('#btn-reset').addEventListener('click', () => {
-    if (confirm('هتمسح كل الخطط والمفتاح من الجهاز. متأكد؟')) {
-      localStorage.removeItem(LS.plans); localStorage.removeItem(LS.key); localStorage.removeItem(LS.model);
-      loadSettings(); renderSaved(); toast('اتمسح كله');
+  let resetArmed = false, resetTimer = null;
+  $('#btn-reset').addEventListener('click', function (e) {
+    const btn = e.currentTarget;
+    if (!btn.dataset.label) btn.dataset.label = btn.textContent;
+    if (!resetArmed) {
+      resetArmed = true;
+      btn.textContent = 'متأكد؟ دوس تاني';
+      btn.style.cssText = 'background:#e5484d;color:#fff;border-color:#e5484d';
+      clearTimeout(resetTimer);
+      resetTimer = setTimeout(function () {
+        resetArmed = false;
+        btn.textContent = btn.dataset.label;
+        btn.style.cssText = '';
+      }, 5000);
+      return;
     }
+    resetArmed = false;
+    clearTimeout(resetTimer);
+    btn.textContent = btn.dataset.label;
+    btn.style.cssText = '';
+    localStorage.removeItem(LS.plans); localStorage.removeItem(LS.key);
+    localStorage.removeItem(LS.model); localStorage.removeItem(DRAFT);
+    loadSettings(); renderSaved(); resetForm(); toast('اتمسح كله');
   });
   $('#btn-read-photo').addEventListener('click', readPhoto);
 
   /* ============ تشغيل ============ */
   renderQuestions(); updateDimLabels(); loadSettings(); renderSaved();
+  ['#dim-a', '#dim-b', '#dim-t', '#desc'].forEach(function (sel) {
+    const el = $(sel);
+    if (el) el.addEventListener('input', saveDraft);
+  });
+  loadDraft();
   if ('serviceWorker' in navigator) {
     window.addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => { }));
   }

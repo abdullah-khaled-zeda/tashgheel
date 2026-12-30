@@ -698,6 +698,16 @@
     if (!input.material || input.material === 'unknown') needs.push({ field: 'material', label: 'القطعة من مادة إيه؟' });
     const g = geometry(input);
     if (!g.has) needs.push({ field: 'dims', label: 'محتاج الأبعاد: الطول والعرض والسماكة (أو القطر والطول بالسنتيمتر أو المليمتر)' });
+
+    /* حدود منطقية: مفيش قطعة ٥ متر ولا ٠٫١ مم */
+    const MAXD = 5000, MIND = 0.5;
+    const dimVals = [g.a, g.b, g.t].filter(function (v) { return typeof v === 'number' && v > 0; });
+    if (dimVals.some(function (v) { return v > MAXD || v < MIND; })) {
+      return {
+        ok: false, reject: true, needs: [],
+        canSay: ['الأبعاد دي مش منطقية لقطعة واحدة — راجع المقاس. أقصى بعد ٥٠٠٠ مم (٥ متر) وأقل بعد ٠٫٥ مم.']
+      };
+    }
     if (needs.length) {
       const canSay = [];
       if (input.sharpCorners === 'yes') canSay.push('عندك زاوية داخلية حادة: دي لوحدها معناها إن القص لازم يكون واير كت، مش فريزة.');
@@ -742,6 +752,20 @@
       maxCost += o.minutes / 60 * r[1];
     });
 
+    /* سقف زمني: خطة أكبر من ٥٠٠ ساعة شغل مش خطة قطعة واحدة */
+    if (minMin > 500 * 60) {
+      return {
+        ok: false, reject: true, needs: [],
+        canSay: ['الأبعاد دي مش منطقية لقطعة واحدة — راجع المقاس. الحساب طلع ' + hrs(minMin) + ' شغل، وأقصى حد ٥٠٠ ساعة.']
+      };
+    }
+
+    /* الأرقام المعروضة لازم تطابق بعضها: الإجمالي = القطعة الواحدة × الكمية */
+    const totMin = qty > 1 ? Math.round(minMin / qty) * qty : Math.round(minMin);
+    const perPieceCost = qty > 1 ? [Math.round(minCost / qty), Math.round(maxCost / qty)] : null;
+    const totCostMin = perPieceCost ? perPieceCost[0] * qty : Math.round(minCost / 5) * 5;
+    const totCostMax = perPieceCost ? perPieceCost[1] * qty : Math.round(maxCost / 5) * 5;
+
     /* افتراضات */
     if (input.tolerance === 'unknown' || !input.tolerance) assumed.push('التفاوت مش محدد — حسبت على ±٠٫٠٥ مم (متوسط).');
     if (input.finish === 'unknown' || !input.finish) assumed.push('التشطيب مش محدد — حسبت Ra 3.2.');
@@ -770,13 +794,13 @@
         alternatives: alternatives(input, g, mat, tol, sel.route),
         assumed: assumed,
         totals: {
-          minutes: minMin,
-          hours: hrs(minMin),
-          costMin: Math.round(minCost / 5) * 5,
-          costMax: Math.round(maxCost / 5) * 5,
+          minutes: totMin,
+          hours: hrs(totMin),
+          costMin: totCostMin,
+          costMax: totCostMax,
           qty: qty,
-          perPiece: qty > 1 ? Math.round(minMin / qty) : null,
-          perPieceCost: qty > 1 ? [Math.round(minCost / qty), Math.round(maxCost / qty)] : null
+          perPiece: qty > 1 ? Math.round(totMin / qty) : null,
+          perPieceCost: perPieceCost
         }
       }
     };
